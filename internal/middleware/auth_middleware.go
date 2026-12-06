@@ -13,31 +13,23 @@ func AuthMiddleware(jwtSecret string) fiber.Handler {
 		authHeader := c.Get("Authorization")
 
 		if authHeader == "" {
-			return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{
-				"message": "Token autentikasi tidak ditemukan",
-			})
+			return pkg.Error(c, fiber.StatusUnauthorized, "Token autentikasi tidak ditemukan")
 		}
 
 		parts := strings.SplitN(authHeader, " ", 2)
 
 		if len(parts) != 2 || !strings.EqualFold(parts[0], "Bearer") {
-			return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{
-				"message": "Format token tidak valid",
-			})
+			return pkg.Error(c, fiber.StatusUnauthorized, "Format token tidak valid")
 		}
 
 		tokenString := strings.TrimSpace(parts[1])
 		if tokenString == "" {
-			return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{
-				"message": "Token autentikasi tidak ditemukan",
-			})
+			return pkg.Error(c, fiber.StatusUnauthorized, "Token autentikasi tidak ditemukan")
 		}
 
 		claims, err := pkg.ValidateJWT(tokenString, jwtSecret)
 		if err != nil {
-			return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{
-				"message": "Token tidak valid atau sudah kedaluwarsa",
-			})
+			return pkg.Error(c, fiber.StatusUnauthorized, "Token tidak valid atau sudah kedaluwarsa")
 		}
 
 		c.Locals("userID", claims.UserID)

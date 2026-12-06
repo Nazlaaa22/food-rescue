@@ -5,6 +5,8 @@ import (
 	"errors"
 	"log"
 
+	"food-rescue/pkg"
+
 	"github.com/gofiber/fiber/v2"
 )
 
@@ -14,9 +16,7 @@ func RequireRole(allowedRoles ...string) fiber.Handler {
 	return func(c *fiber.Ctx) error {
 		role, ok := c.Locals("role").(string)
 		if !ok || role == "" {
-			return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{
-				"message": "Token autentikasi tidak ditemukan",
-			})
+			return pkg.Error(c, fiber.StatusUnauthorized, "Token autentikasi tidak ditemukan")
 		}
 
 		for _, allowedRole := range allowedRoles {
@@ -25,9 +25,7 @@ func RequireRole(allowedRoles ...string) fiber.Handler {
 			}
 		}
 
-		return c.Status(fiber.StatusForbidden).JSON(fiber.Map{
-			"message": "Anda tidak memiliki akses ke resource ini",
-		})
+		return pkg.Error(c, fiber.StatusForbidden, "Anda tidak memiliki akses ke resource ini")
 	}
 }
 
@@ -38,9 +36,7 @@ func RequireVerified(db *sql.DB) fiber.Handler {
 	return func(c *fiber.Ctx) error {
 		userID, ok := c.Locals("userID").(int)
 		if !ok {
-			return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{
-				"message": "Token autentikasi tidak ditemukan",
-			})
+			return pkg.Error(c, fiber.StatusUnauthorized, "Token autentikasi tidak ditemukan")
 		}
 
 		var isVerified bool
@@ -52,23 +48,17 @@ func RequireVerified(db *sql.DB) fiber.Handler {
 		).Scan(&isVerified)
 
 		if errors.Is(err, sql.ErrNoRows) {
-			return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{
-				"message": "Pengguna tidak ditemukan",
-			})
+			return pkg.Error(c, fiber.StatusUnauthorized, "Pengguna tidak ditemukan")
 		}
 
 		if err != nil {
 			log.Printf("gagal memeriksa verifikasi akun: %v", err)
 
-			return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
-				"message": "Terjadi kesalahan pada server",
-			})
+			return pkg.Error(c, fiber.StatusInternalServerError, "Terjadi kesalahan pada server")
 		}
 
 		if !isVerified {
-			return c.Status(fiber.StatusForbidden).JSON(fiber.Map{
-				"message": "Akun Anda belum diverifikasi oleh admin",
-			})
+			return pkg.Error(c, fiber.StatusForbidden, "Akun Anda belum diverifikasi oleh admin")
 		}
 
 		return c.Next()

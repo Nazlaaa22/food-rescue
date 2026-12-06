@@ -332,6 +332,15 @@ func syncDistributionAndDonation(
 			return nil
 		}
 
+		fully, err := donationFullyAllocated(ctx, tx, donationID)
+		if err != nil {
+			return err
+		}
+
+		if !fully {
+			return nil
+		}
+
 		res, err := tx.ExecContext(ctx, `
 			UPDATE donations SET status = 'delivered'
 			WHERE id = $1 AND status <> 'delivered'

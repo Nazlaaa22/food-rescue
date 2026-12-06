@@ -50,7 +50,9 @@ func (r *DistributionRepository) Allocate(ctx context.Context, d *entity.Distrib
 		return fmt.Errorf("gagal memeriksa donasi: %w", err)
 	}
 
-	if donationStatus != entity.DonationAvailable && donationStatus != entity.DonationAllocated {
+	if donationStatus != entity.DonationAvailable &&
+		donationStatus != entity.DonationAllocated &&
+		donationStatus != entity.DonationPickedUp {
 		return entity.NewDomainError(
 			entity.ErrConflict,
 			fmt.Sprintf("donasi berstatus %s tidak dapat dialokasikan", donationStatus),
@@ -319,7 +321,12 @@ func (r *DistributionRepository) Cancel(ctx context.Context, id, adminID int) (*
 		case delivered == 0 && donationStatus == entity.DonationAllocated:
 			err = setDonationStatus(ctx, tx, d.DonationID, entity.DonationAvailable, adminID)
 		case delivered > 0 && donationStatus != entity.DonationDelivered:
-			err = setDonationStatus(ctx, tx, d.DonationID, entity.DonationDelivered, adminID)
+			var fully bool
+
+			fully, err = donationFullyAllocated(ctx, tx, d.DonationID)
+			if err == nil && fully {
+				err = setDonationStatus(ctx, tx, d.DonationID, entity.DonationDelivered, adminID)
+			}
 		}
 
 		if err != nil {
@@ -345,4 +352,23 @@ func setDonationStatus(ctx context.Context, tx *sql.Tx, donationID int, status s
 	}
 
 	return insertDonationLog(ctx, tx, donationID, status, changedBy)
+}
+
+// donationFullyAllocated memeriksa apakah total porsi distribusi yang tidak dibatalkan
+// sudah sama dengan jumlah porsi donasi.
+func donationFullyAllocated(ctx context.Context, tx *sql.Tx, donationID int) (bool, error) {
+	var fully bool
+
+	err := tx.QueryRowContext(ctx, `
+		SELECT COALESCE(SUM(d.portions_allocated) FILTER (WHERE d.status <> 'cancelled'), 0) >= dn.portions
+		FROM donations dn
+		LEFT JOIN distributions d ON d.donation_id = dn.id
+		WHERE dn.id = $1
+		GROUP BY dn.id, dn.portions
+	`, donationID).Scan(&fully)
+	if err != nil {
+		return false, fmt.Errorf("gagal memeriksa sisa porsi donasi: %w", err)
+	}
+
+	return fully, nil
 }
